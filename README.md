@@ -28,26 +28,46 @@
 
 ## 🎬 실제 실행 결과
 
-![실제 실행 결과: 그래프 보기](docs/images/graph-real.png)
+샘플 시나리오 「미니 칸반 보드(웹)」를 실제 Claude API로 돌린 결과입니다. 목표 글 하나로 시작했습니다.
 
-샘플 시나리오 「할 일 관리 CLI」를 실제 Claude API로 돌린 결과입니다.
+![실제 실행 결과: 그래프 보기](docs/images/graph-kanban.png)
+
+| 반복 | 카드 | 최종 테스트 | 모델 호출 | 토큰 (입력 / 출력) |
+| :---: | :---: | :---: | :---: | :---: |
+| 3번 | 6 / 6 완료 | ✅ 26 / 26 | 13회 | 87,048 / 30,001 |
+
+### AI 팀이 만든 웹 앱
+
+사람이 고치지 않은 그대로 [examples/kanban-web](examples/kanban-web)에 있습니다. `node server.js` → http://localhost:3000
+
+| 넓은 화면 | 휴대폰 |
+| :---: | :---: |
+| <img src="docs/images/kanban-desktop.png" width="560"> | <img src="docs/images/kanban-mobile.png" width="200"> |
+| 카드 추가 · 열 이동 · 삭제 | 새로고침해도 유지 (JSON 파일 저장) |
+
+<details>
+<summary><b>첫 번째 예시: 할 일 관리 CLI (펼치기)</b></summary>
+
+<br>
+
+![할 일 관리 CLI 실행 결과](docs/images/graph-real.png)
 
 | 반복 | 카드 | 최종 테스트 | 모델 호출 | 토큰 (입력 / 출력) |
 | :---: | :---: | :---: | :---: | :---: |
 | 3번 | 8 / 8 완료 | ✅ 7 / 7 | 17회 | 45,875 / 15,857 |
 
-만든 프로젝트는 사람이 고치지 않은 그대로 [examples/todo-cli](examples/todo-cli)에 있습니다.
+결과물: [examples/todo-cli](examples/todo-cli)
 
 ```
 $ node src/cli.ts add 우유 사기
 Added #1: 우유 사기
 $ node src/cli.ts done 1
 Done #1: 우유 사기
-$ node src/cli.ts list
-[x] 1 우유 사기
 $ node --test test/todo.test.js
 # pass 7
 ```
+
+</details>
 
 <br>
 
@@ -116,7 +136,7 @@ npm run build && npm test
 | 하고 싶은 것 | 명령 |
 | :--- | :--- |
 | 키 없이 화면만 보기 | `npm run demo` → http://127.0.0.1:3001 |
-| 실제로 돌리기 (빈 폴더) | `npm run rally -- scenarios/sample-todo-cli.md ~/Desktop/todo-out --dashboard` |
+| 실제로 돌리기 (빈 폴더) | `npm run rally -- scenarios/sample-kanban-web.md ~/Desktop/kanban-out --dashboard` |
 
 <details>
 <summary><b>옵션 (펼치기)</b></summary>
@@ -139,7 +159,7 @@ npm run build && npm test
 
 <br>
 
-Markdown 파일 하나. 예시: `scenarios/sample-todo-cli.md`, `scenarios/sample-todo-tags.md`
+Markdown 파일 하나. 예시: `scenarios/sample-kanban-web.md`, `scenarios/sample-todo-cli.md`, `scenarios/sample-todo-tags.md`
 
 ```
 # 제목

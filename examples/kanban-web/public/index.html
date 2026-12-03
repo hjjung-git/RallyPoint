@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>칸반 보드</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>칸반 보드</h1>
+    <form id="add-form" class="add-form" autocomplete="off">
+      <label for="title" class="visually-hidden">카드 제목</label>
+      <input id="title" name="title" type="text" maxlength="200" placeholder="새 카드 제목" required>
+      <button type="submit">추가</button>
+    </form>
+    <p id="error" class="error" role="alert" hidden></p>
+  </header>
+
+  <main class="board">
+    <section class="column" data-column="todo">
+      <h2>할 일 <span class="count" id="count-todo">0</span></h2>
+      <ul class="cards" id="list-todo"></ul>
+    </section>
+    <section class="column" data-column="doing">
+      <h2>진행 중 <span class="count" id="count-doing">0</span></h2>
+      <ul class="cards" id="list-doing"></ul>
+    </section>
+    <section class="column" data-column="done">
+      <h2>완료 <span class="count" id="count-done">0</span></h2>
+      <ul class="cards" id="list-done"></ul>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

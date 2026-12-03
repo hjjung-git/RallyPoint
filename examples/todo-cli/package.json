@@ -1,0 +1,10 @@
+{
+  "name": "todo-cli",
+  "version": "1.0.0",
+  "description": "A small terminal todo app stored in a single JSON file",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node src/cli.ts"
+  }
+}

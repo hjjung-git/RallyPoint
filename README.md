@@ -18,6 +18,38 @@
 
 핵심 원칙은 **판단과 집행의 분리**입니다. 무엇을 할지는 모델이 판단하지만, 카드 선행 관계, 동시 실행 한도, 쓰기 범위, 파일 버전 충돌, 막힌 카드가 생기면 일시정지하는 규칙은 모델이 아니라 오케스트레이터 코드가 강제합니다. 모델이 규칙을 어기려 해도 코드가 거부합니다.
 
+## 만든 결과물 예시
+
+위 실행이 만든 프로젝트를 사람이 고치지 않은 그대로 [examples/todo-cli](examples/todo-cli)에 넣어 두었습니다. 외부 라이브러리 없이 Node.js만으로 동작하는 할 일 관리 CLI이고, 파일 구성과 README, 테스트까지 유닛들이 나눠서 만들었습니다.
+
+```
+examples/todo-cli/
+  src/types.ts, src/store.ts      공용 타입과 저장소 (공용 코드 영역)
+  src/commands/add|list|done.ts   명령어 세 개 (명령어와 CLI 영역)
+  src/cli.ts                      진입점
+  test/todo.test.js               테스트 7개
+  README.md                       사용법 (문서 영역)
+```
+
+```
+$ node src/cli.ts add 우유 사기
+Added #1: 우유 사기
+$ node src/cli.ts add 보고서 쓰기
+Added #2: 보고서 쓰기
+$ node src/cli.ts done 1
+Done #1: 우유 사기
+$ node src/cli.ts list
+[x] 1 우유 사기
+[ ] 2 보고서 쓰기
+$ node src/cli.ts done 9
+Error: Todo not found: #9
+$ node --test test/todo.test.js
+# tests 7
+# pass 7
+```
+
+`.ts` 파일을 바로 실행하므로 Node.js 22.18 이상이 필요합니다.
+
 ## 다른 도구와 무엇이 다른가
 
 코딩 에이전트 도구는 이미 여러 에이전트를 병렬로 돌립니다. RallyPoint는 "더 잘 만드는 AI"를 목표로 하지 않습니다. 여러 AI가 같이 일할 때 **사람이 통제하고 확인할 수 있는가**에 집중합니다.
@@ -102,6 +134,7 @@ packages/
   server/   보드 규칙, 작업공간, 유닛 실행기, 오케스트레이터, Planner, 세션, 대시보드 서버, CLI
   ui/       대시보드 화면(의존성 없는 TypeScript와 SVG)
 scenarios/  예시 시나리오
+examples/   RallyPoint가 실제로 만든 결과물(사람이 고치지 않은 그대로)
 claude/     설계 결정 기록(decisions.md)
 ```
 

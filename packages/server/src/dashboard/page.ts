@@ -120,7 +120,47 @@ textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; paddi
 #log li { padding: 3px 0; border-bottom: 1px solid var(--paper); }
 #log time { color: var(--slate); font-variant-numeric: tabular-nums; }
 
+/* 처음 보는 사람용 안내 — 한 줄 소개, 단계 표시줄, 지금 상황과 진행률, 범례 */
+.intro { background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 20px 12px; display: grid; gap: 10px; }
+.intro-line { margin: 0; color: var(--slate); font-size: 13px; }
+.intro-line b { color: var(--ink); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.step { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--slate); }
+.step-no { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 1.5px solid currentColor; }
+.step-label { font-weight: 700; font-size: 13px; }
+.step-hint { display: block; font-size: 11.5px; }
+.step.is-done { color: var(--green); }
+.step.is-done .step-no { background: var(--green); border-color: var(--green); color: #fff; }
+.step.is-current { color: var(--ink); background: var(--surface); border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal) inset; }
+.step.is-current .step-no { background: var(--teal); border-color: var(--teal); color: #fff; }
+.now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.now-text { margin: 0; font-weight: 600; }
+.meter { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--slate); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.meter-bar { width: 160px; height: 8px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); overflow: hidden; }
+.meter-fill { display: block; height: 100%; width: 0; background: var(--green); transition: width 0.4s ease; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 12px; padding: 0; list-style: none; color: var(--slate); font-size: 12px; }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--line); }
+.legend .k-work { background: var(--teal); } .legend .k-review { background: var(--violet); }
+.legend .k-done { background: var(--green); } .legend .k-blocked { background: var(--red); }
+.legend .k-conflict { background: none; border-top: 2px dashed var(--red); height: 0; width: 14px; border-radius: 0; }
+.glossary { color: var(--slate); font-size: 12.5px; }
+.glossary summary { cursor: pointer; font-weight: 600; }
+.glossary dl { margin: 6px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+.glossary dt { font-weight: 600; color: var(--ink); }
+.glossary dd { margin: 0; }
+.turn { border-color: var(--line); }
+.turn.is-active { border-color: var(--amber); border-width: 2px; }
+.turn h2 { display: flex; align-items: center; gap: 8px; }
+.turn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.turn.is-active .turn-dot { background: var(--amber); }
+#prompt { border: 0; padding: 0; }
+#prompt h2 { font-size: 13.5px; color: var(--ink); margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .meter-fill { transition: none; } }
+
 @media (max-width: 860px) {
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .meter { margin-left: 0; }
   .layout { display: block; overflow: auto; }
   .stage { overflow: visible; overflow-x: auto; }
   .side { overflow: visible; padding: 0 20px 20px; }
@@ -146,17 +186,48 @@ export const DASHBOARD_PAGE = `<!doctype html>
   </nav>
   <span id="usage" class="usage"></span>
 </header>
+<section class="intro" aria-label="진행 단계">
+  <p class="intro-line"><b>목표를 적으면 AI 팀이 나눠서 만들고, 사람은 계획과 막힘과 결과만 확인합니다.</b></p>
+  <ol id="steps" class="steps">
+    <li class="step" data-step="goal"><span class="step-no">1</span><span><span class="step-label">목표</span><span class="step-hint">만들 것을 적는다</span></span></li>
+    <li class="step" data-step="plan"><span class="step-no">2</span><span><span class="step-label">계획</span><span class="step-hint">AI 팀 구성과 할 일을 확인한다</span></span></li>
+    <li class="step" data-step="run"><span class="step-no">3</span><span><span class="step-label">실행</span><span class="step-hint">유닛들이 나눠서 만들고 검토한다</span></span></li>
+    <li class="step" data-step="result"><span class="step-no">4</span><span><span class="step-label">결과</span><span class="step-hint">만든 파일과 테스트를 확인한다</span></span></li>
+  </ol>
+  <div class="now">
+    <p id="now-text" class="now-text" role="status">서버에 연결하는 중입니다.</p>
+    <div class="meter" aria-label="카드 진행률"><span class="meter-bar"><span id="meter-fill" class="meter-fill"></span></span><span id="meter-text">카드 0 / 0</span></div>
+  </div>
+</section>
 <div id="banner" class="banner" role="status" hidden></div>
 <div class="layout">
   <main class="stage">
+    <ul class="legend" aria-label="색 설명">
+      <li><i class="k-work"></i>작업 중</li><li><i class="k-review"></i>검토 중</li><li><i class="k-done"></i>완료</li>
+      <li><i class="k-blocked"></i>막힘</li><li><i class="k-conflict"></i>같은 파일 충돌</li><li><i></i>대기</li>
+    </ul>
     <p id="empty" class="empty">서버에 연결하는 중입니다.</p>
     <div id="graph-wrap"><svg id="graph" role="img" aria-label="유닛과 카드의 진행 그래프" hidden></svg></div>
     <div id="board" hidden></div>
   </main>
   <aside class="side">
-    <section id="prompt" class="panel" aria-live="polite" hidden></section>
+    <section id="turn" class="panel turn" aria-live="polite">
+      <h2><span class="turn-dot" aria-hidden="true"></span>내 차례<span id="turn-title" class="muted"> — 지금은 할 일이 없습니다</span></h2>
+      <p id="turn-idle" class="muted">AI 팀이 일하는 동안에는 기다리면 됩니다. 확인이 필요하면 여기에 나타납니다.</p>
+      <div id="prompt" hidden></div>
+    </section>
     <section class="panel" id="result-panel"><h2>진행 상황</h2><div id="result" hidden></div><ul id="issues" hidden></ul></section>
     <section class="panel"><h2>최근 기록</h2><ul id="log"></ul></section>
+    <details class="panel glossary">
+      <summary>용어</summary>
+      <dl>
+        <dt>유닛</dt><dd>AI 작업자 하나. Builder는 만들고 Reviewer는 검토한다.</dd>
+        <dt>카드</dt><dd>유닛 하나가 맡는 작은 작업.</dd>
+        <dt>영역</dt><dd>함께 다루는 파일 묶음. 그래프의 가로 띠.</dd>
+        <dt>Planner</dt><dd>목표를 영역·유닛·카드로 나누는 계획 담당.</dd>
+        <dt>반복</dt><dd>카드 묶음 한 차례. 끝나면 전체 테스트와 결과 확인을 거친다.</dd>
+      </dl>
+    </details>
   </aside>
 </div>
 <script type="module" src="/ui/main.js"></script>

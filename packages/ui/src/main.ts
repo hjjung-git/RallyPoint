@@ -2,6 +2,7 @@ import type { DashboardSnapshot, PromptReply, ServerMessage } from "@rallypoint/
 import { BoardView } from "./board.js";
 import { GraphView } from "./graph.js";
 import { PromptPanel, renderBanner, renderHeader, renderIssues, renderLog, renderResult } from "./panels.js";
+import { STEPS, progressOf, statusSentence, stepOf, turnTitle } from "./overview.js";
 
 function byId<T extends Element>(id: string): T {
   const node = document.getElementById(id);
@@ -57,10 +58,30 @@ function render(): void {
     tab.setAttribute("aria-selected", String(active));
   });
   prompt.update(snapshot.prompt);
+  renderOverview(snapshot);
   renderResult(byId("result"), snapshot);
   renderIssues(byId("issues"), snapshot);
   byId<HTMLElement>("result-panel").hidden = snapshot.result === null && snapshot.openIssues.length === 0;
   renderLog(byId("log"), snapshot);
+}
+
+// 단계 표시줄, 지금 상황 한 문장, 진행률, "내 차례" 상자
+function renderOverview(current: DashboardSnapshot): void {
+  const step = stepOf(current);
+  const index = STEPS.findIndex((s) => s.id === step);
+  document.querySelectorAll<HTMLElement>("#steps .step").forEach((node, i) => {
+    node.classList.toggle("is-done", i < index || (step === "result" && current.result !== null && i === index));
+    node.classList.toggle("is-current", i === index && !(step === "result" && current.result !== null));
+    if (i === index) node.setAttribute("aria-current", "step");
+    else node.removeAttribute("aria-current");
+  });
+  byId<HTMLElement>("now-text").textContent = connected ? statusSentence(current) : "서버와 연결이 끊겼습니다. 다시 연결하는 중입니다.";
+  const progress = progressOf(current);
+  byId<HTMLElement>("meter-fill").style.width = `${progress.percent}%`;
+  byId<HTMLElement>("meter-text").textContent = `카드 ${progress.done} / ${progress.total}`;
+  byId<HTMLElement>("turn-title").textContent = current.prompt === null ? ` — ${turnTitle(null)}` : "";
+  byId<HTMLElement>("turn-idle").hidden = current.prompt !== null;
+  byId<HTMLElement>("turn").classList.toggle("is-active", current.prompt !== null);
 }
 
 function schedule(): void {

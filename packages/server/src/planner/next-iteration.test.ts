@@ -98,4 +98,11 @@ describe("buildNextIterationPrompt", () => {
     assert.ok(prompt.includes("The next iteration number is 2"));
     assert.ok(prompt.includes("add tests"));
   });
+
+  it("shows the user's request after reviewing the result", () => {
+    const prompt = buildNextIterationPrompt(request({ userRequest: "add a delete command" }));
+    assert.ok(prompt.includes("The user reviewed the result and asked for these changes"));
+    assert.ok(prompt.includes("add a delete command"));
+    assert.ok(!buildNextIterationPrompt(request()).includes("reviewed the result"));
+  });
 });

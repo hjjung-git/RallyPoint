@@ -1,4 +1,4 @@
-import type { Card, DashboardEvent, Plan, PlanDecision, Retrospective, RunReport } from "@rallypoint/shared";
+import type { Card, DashboardEvent, Plan, PlanDecision, Retrospective, ResultDecision, RunReport } from "@rallypoint/shared";
 import { Board } from "../board/board.js";
 import { Orchestrator } from "../orchestrator/orchestrator.js";
 import { planNextIteration } from "../planner/next-iteration.js";
@@ -14,7 +14,7 @@ import type { TestRunner } from "../verify/test-runner.js";
 import type { Scenario } from "../scenario/scenario.js";
 import { Workspace } from "../workspace/workspace.js";
 
-export type { PlanDecision };
+export type { PlanDecision, ResultDecision };
 
 export type IssueAnswer = "retry" | "stop" | { decision: "retry"; note: string };
 
@@ -25,6 +25,17 @@ export interface IssueInfo {
   message: string;
 }
 
+// 결과 확인 질문에 보여 줄 내용
+export interface ResultInfo {
+  iteration: number;
+  // 계획한 카드가 모두 끝났는가(false이면 이어서 할 카드가 남아 있다)
+  final: boolean;
+  cardsDone: number;
+  cardsTotal: number;
+  files: string[];
+  verification: { passed: boolean; summary: string } | null;
+}
+
 // 사용자와 주고받는 부분. CLI에서는 터미널로, 나중에는 대시보드로 구현한다.
 // 카드 검토는 reviewer 유닛이 하므로 여기에는 없다.
 export interface Interaction {
@@ -33,6 +44,8 @@ export interface Interaction {
   reviewPlan(plan: Plan): Promise<PlanDecision>;
   // 다시 시도할 때는 사용자의 추가 안내를 함께 줄 수 있다(막힌 이유에 대한 답 등).
   resolveIssue(issue: IssueInfo): Promise<IssueAnswer>;
+  // 반복이 끝났을 때 결과를 보고 승인, 수정 요청, 종료를 고른다. confirmResult 옵션을 켰을 때만 부른다.
+  confirmResult?(info: ResultInfo): Promise<ResultDecision>;
 }
 
 // 진행 상황을 바깥(대시보드 등)에 알리는 연결부. 모두 선택이다.
@@ -65,6 +78,8 @@ export interface RunProjectOptions {
   retrospectiveOptions?: RetrospectiveOptions;
   // 있으면 회귀 게이트를 켠다: 카드의 verify 테스트를 통과해야 검토로 넘어가고, 반복이 끝나면 전체 테스트를 한 번 돌린다.
   testRunner?: TestRunner;
+  // true이면 반복이 끝날 때마다(interaction.confirmResult가 있을 때) 사용자가 결과를 확인한다.
+  confirmResult?: boolean;
 }
 
 export type ProjectOutcome =
@@ -223,7 +238,10 @@ async function runProjectSteps(options: RunProjectOptions): Promise<ProjectResul
     onEvent: handleEvent,
     runOptions: { ...options.runOptions, projectContext: goal },
     testRunner: options.testRunner,
+    // 반복 경계마다 전체 테스트와 결과 확인을 끼우려면 반복이 끝날 때 멈춰야 한다.
+    stopAtIterationEnd: options.testRunner !== undefined || options.confirmResult === true,
   });
+  const confirmResult = options.confirmResult === true ? interaction.confirmResult?.bind(interaction) : undefined;
 
   // 반복이 끝난 뒤 작업 폴더 전체의 테스트를 한 번 돌린다. 결과는 이벤트로 남아 다음 반복 계획과 회고에 쓰인다.
   const verified: { value: ProjectResult["verification"] } = { value: null };
@@ -262,19 +280,19 @@ async function runProjectSteps(options: RunProjectOptions): Promise<ProjectResul
   if (!Number.isInteger(maxIterations) || maxIterations < 1) {
     throw new Error("maxIterations must be an integer of 1 or more");
   }
-  const proposeNext = async (): Promise<{ cards: Card[] | null; note: string | null }> => {
+  const proposeNext = async (userRequest?: string): Promise<{ cards: Card[] | null; note: string | null }> => {
     let revision: { cards: Card[]; feedback: string } | undefined;
     for (;;) {
       const next = await planNextIteration(
         client,
-        { goal, plan: current, cards: board.getCards(), iteration: iteration + 1, events, revision },
+        { goal, plan: current, cards: board.getCards(), iteration: iteration + 1, events, revision, userRequest },
         options.plannerOptions,
       );
       planningCalls += next.attempts;
       planningUsage.inputTokens += next.usage.inputTokens;
       planningUsage.outputTokens += next.usage.outputTokens;
       if (next.status === "done") {
-        return { cards: null, note: null };
+        return { cards: null, note: userRequest === undefined ? null : `The planner made no changes: ${next.reason}` };
       }
       if (next.status === "failed") {
         return { cards: null, note: `Next iteration was not planned: ${next.message}` };
@@ -299,13 +317,53 @@ async function runProjectSteps(options: RunProjectOptions): Promise<ProjectResul
 
   // 3. 실행: 멈출 때마다 이유에 맞게 사용자에게 묻고 이어서 돌린다.
   for (;;) {
+    const openBefore = board.getCards().filter((c) => c.status !== "done").map((c) => c.iteration);
+    const runIteration = openBefore.length === 0 ? iteration : Math.min(...openBefore);
     const summary = await orchestrator.run();
     const run = { totalCalls: summary.totalCalls, usage: summary.usage };
 
-    if (summary.outcome === "finished") {
+    if (summary.outcome === "finished" || summary.outcome === "iteration_done") {
+      const final = summary.outcome === "finished";
       await verifyIteration();
+
+      // 사용자가 결과를 확인한다. 수정 요청이면 그 내용으로 새 카드를 만들고, 종료면 여기서 끝낸다.
+      let userRequest: string | undefined;
+      if (confirmResult !== undefined) {
+        const inIteration = board.getCards().filter((c) => c.iteration === runIteration);
+        const decision = await confirmResult({
+          iteration: runIteration,
+          final,
+          cardsDone: inIteration.filter((c) => c.status === "done").length,
+          cardsTotal: inIteration.length,
+          files: workspace.list(),
+          verification: verified.value,
+        });
+        if (decision.action === "stop") {
+          return finish({
+            ...result("stopped", current, `Stopped by the user after iteration ${runIteration}.`, run, buildRunReport(board.getCards(), events)),
+            verification: verified.value,
+          });
+        }
+        if (decision.action === "revise") {
+          userRequest = decision.feedback;
+        }
+      }
+
       let note: string | null = null;
-      if (iteration < maxIterations) {
+      if (userRequest !== undefined) {
+        const next = await proposeNext(userRequest);
+        if (next.cards !== null) {
+          board.registerCards(next.cards);
+          iteration += 1;
+          observer.onBoardReady?.(board);
+          continue;
+        }
+        note = next.note;
+      }
+      if (!final) {
+        continue;
+      }
+      if (userRequest === undefined && iteration < maxIterations) {
         const next = await proposeNext();
         if (next.cards !== null) {
           board.registerCards(next.cards);

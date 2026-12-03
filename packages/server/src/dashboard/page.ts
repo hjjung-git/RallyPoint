@@ -110,6 +110,7 @@ textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; paddi
 .prompt-title { font-weight: 600; margin: 0 0 4px; }
 .plan-summary ul { padding-left: 18px; margin: 6px 0; }
 .muted { color: var(--slate); font-size: 12.5px; }
+.file-list { margin: 4px 0 10px; padding-left: 18px; max-height: 160px; overflow: auto; font-size: 12.5px; overflow-wrap: anywhere; }
 .result-text { font-weight: 600; margin: 0 0 6px; }
 .iteration { margin: 0 0 4px; font-size: 13px; }
 #result h3 { font-size: 13px; margin: 12px 0 4px; }

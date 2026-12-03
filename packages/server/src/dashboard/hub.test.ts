@@ -235,6 +235,40 @@ describe("DashboardHub prompts", () => {
     assert.ok(hub.getSnapshot().prompt !== null);
   });
 
+  it("validates result review replies", async () => {
+    const hub = new DashboardHub();
+    const ask = (): { id: string; answer: Promise<unknown> } => {
+      const answer = hub.ask({ kind: "result_review", iteration: 1, final: true, cardsDone: 2, cardsTotal: 2, files: ["a.js"], verification: null });
+      return { id: hub.getSnapshot().prompt?.id ?? "", answer };
+    };
+
+    const a = ask();
+    assert.deepEqual(hub.respond({ promptId: a.id, kind: "result_review", decision: { action: "approve" } }), { ok: true });
+    assert.deepEqual(await a.answer, { promptId: a.id, kind: "result_review", decision: { action: "approve" } });
+
+    const b = ask();
+    hub.respond({ promptId: b.id, kind: "result_review", decision: { action: "revise", feedback: "  add delete  " } });
+    assert.deepEqual(await b.answer, { promptId: b.id, kind: "result_review", decision: { action: "revise", feedback: "add delete" } });
+
+    const c = ask();
+    hub.respond({ promptId: c.id, kind: "result_review", decision: { action: "stop" } });
+    assert.deepEqual(await c.answer, { promptId: c.id, kind: "result_review", decision: { action: "stop" } });
+
+    const d = ask();
+    const bad: unknown[] = [
+      { promptId: d.id, kind: "result_review", decision: { action: "revise", feedback: "  " } },
+      { promptId: d.id, kind: "result_review", decision: { action: "revise", feedback: "x".repeat(2001) } },
+      { promptId: d.id, kind: "result_review", decision: { action: "cancel" } },
+      { promptId: d.id, kind: "result_review", decision: "approve" },
+      { promptId: d.id, kind: "plan_review", decision: { action: "approve" } },
+    ];
+    for (const body of bad) {
+      const result = hub.respond(body);
+      assert.ok(!result.ok && result.status === 400, JSON.stringify(body));
+    }
+    assert.notEqual(hub.getSnapshot().prompt, null);
+  });
+
   it("rejects malformed replies and keeps the prompt open", () => {
     const hub = new DashboardHub();
     hub.ask({ kind: "questions", questions: ["a", "b"] });

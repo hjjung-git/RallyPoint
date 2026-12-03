@@ -1,5 +1,5 @@
-import type { Plan, PlanDecision } from "@rallypoint/shared";
-import type { Interaction, IssueAnswer, IssueInfo } from "../session/session.js";
+import type { Plan, PlanDecision, ResultDecision } from "@rallypoint/shared";
+import type { Interaction, IssueAnswer, IssueInfo, ResultInfo } from "../session/session.js";
 import type { DashboardHub } from "./hub.js";
 
 // 터미널 대신 대시보드 화면으로 사용자에게 묻는 Interaction.
@@ -17,6 +17,14 @@ export class DashboardInteraction implements Interaction {
   async reviewPlan(plan: Plan): Promise<PlanDecision> {
     const reply = await this.hub.ask({ kind: "plan_review", plan });
     if (reply.kind !== "plan_review") {
+      throw new Error("Unexpected reply kind");
+    }
+    return reply.decision;
+  }
+
+  async confirmResult(info: ResultInfo): Promise<ResultDecision> {
+    const reply = await this.hub.ask({ kind: "result_review", ...info });
+    if (reply.kind !== "result_review") {
       throw new Error("Unexpected reply kind");
     }
     return reply.decision;

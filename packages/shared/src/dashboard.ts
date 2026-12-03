@@ -41,13 +41,35 @@ export interface IssuePrompt {
   message: string;
 }
 
+export type ResultDecision =
+  | { action: "approve" }
+  | { action: "revise"; feedback: string }
+  | { action: "stop" };
+
+// 반복이 끝났을 때 결과를 보고 승인, 수정 요청, 종료 중 하나를 고른다.
+export interface ResultReviewPrompt {
+  id: string;
+  kind: "result_review";
+  iteration: number;
+  // 계획한 카드가 모두 끝났는가(false이면 이어서 할 카드가 남아 있다)
+  final: boolean;
+  // 이 반복의 카드 수
+  cardsDone: number;
+  cardsTotal: number;
+  // 작업 폴더의 파일 목록
+  files: string[];
+  // 반복이 끝난 뒤 돌린 전체 테스트 결과. 돌리지 않았거나 테스트가 없었으면 null이다.
+  verification: { passed: boolean; summary: string } | null;
+}
+
 // 사용자의 답을 기다리는 질문. 한 번에 하나만 열린다.
-export type Prompt = QuestionsPrompt | PlanReviewPrompt | IssuePrompt;
+export type Prompt = QuestionsPrompt | PlanReviewPrompt | IssuePrompt | ResultReviewPrompt;
 
 export type PromptReply =
   | { promptId: string; kind: "questions"; answers: string[] }
   | { promptId: string; kind: "plan_review"; decision: PlanDecision }
-  | { promptId: string; kind: "issue"; decision: "retry" | "stop"; note?: string };
+  | { promptId: string; kind: "issue"; decision: "retry" | "stop"; note?: string }
+  | { promptId: string; kind: "result_review"; decision: ResultDecision };
 
 export interface OpenIssue {
   cardId: string;

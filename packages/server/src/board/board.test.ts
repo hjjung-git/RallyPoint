@@ -117,6 +117,16 @@ describe("카드 배정", () => {
     assert.equal(board.assign("u2")?.id, "b");
   });
 
+  it("반복 번호 상한이 있으면 그보다 높은 반복의 카드는 주지 않는다", () => {
+    const { board } = setup();
+    board.registerUnits([makeUnit("u1"), makeUnit("u2")]);
+    board.registerCards([makeCard("a", { iteration: 1 }), makeCard("b", { iteration: 2 })]);
+
+    assert.equal(board.assign("u1", 1)?.id, "a");
+    assert.equal(board.assign("u2", 1), null);
+    assert.equal(board.assign("u2")?.id, "b");
+  });
+
   it("선행 카드가 검토 중이면 아직 배정하지 않는다", () => {
     const { board } = setup();
     board.registerUnits([makeUnit("u1"), makeUnit("u2")]);

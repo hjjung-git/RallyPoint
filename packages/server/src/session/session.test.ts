@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import type { DashboardEvent, Plan } from "@rallypoint/shared";
+import type { DashboardEvent, Plan, ResultDecision } from "@rallypoint/shared";
 import { rawPlan } from "../planner/plan-fixture.js";
 import { LlmError } from "../runner/llm.js";
 import type { ToolCall } from "../runner/llm.js";
@@ -12,7 +12,7 @@ import type { ScriptedStep } from "../runner/scripted-client.js";
 import type { Scenario } from "../scenario/scenario.js";
 import type { TestOutcome, TestRunner } from "../verify/test-runner.js";
 import { runProject } from "./session.js";
-import type { Interaction, IssueAnswer, IssueInfo, PlanDecision, RunProjectOptions } from "./session.js";
+import type { Interaction, IssueAnswer, IssueInfo, PlanDecision, ResultInfo, RunProjectOptions } from "./session.js";
 
 const scenario: Scenario = {
   title: "t",
@@ -57,12 +57,14 @@ class ScriptedUser implements Interaction {
   readonly planReviews: Plan[] = [];
   readonly issues: IssueInfo[] = [];
   readonly asked: string[][] = [];
+  readonly resultReviews: ResultInfo[] = [];
 
   constructor(
     private readonly script: {
       answers?: string[];
       plans?: PlanDecision[];
       issues?: IssueAnswer[];
+      results?: ResultDecision[];
     } = {},
   ) {}
 
@@ -74,6 +76,11 @@ class ScriptedUser implements Interaction {
   async reviewPlan(p: Plan): Promise<PlanDecision> {
     this.planReviews.push(p);
     return this.script.plans?.shift() ?? { action: "approve" };
+  }
+
+  async confirmResult(info: ResultInfo): Promise<ResultDecision> {
+    this.resultReviews.push(info);
+    return this.script.results?.shift() ?? { action: "approve" };
   }
 
   async resolveIssue(issue: IssueInfo): Promise<IssueAnswer> {
@@ -253,6 +260,91 @@ describe("runProject", () => {
 
       const none = await start(firstIteration(), new ScriptedUser(), undefined, { workspaceDir: join(dir, "work2") }).promise;
       assert.equal(none.verification, null);
+    });
+  });
+
+  describe("result confirmation", () => {
+    it("shows the result and finishes when the user approves", async () => {
+      const user = new ScriptedUser();
+      const { promise } = start(firstIteration(), user, undefined, { confirmResult: true });
+      const result = await promise;
+
+      assert.equal(result.outcome, "finished");
+      assert.equal(user.resultReviews.length, 1);
+      const info = user.resultReviews[0];
+      assert.equal(info?.iteration, 1);
+      assert.equal(info?.final, true);
+      assert.equal(info?.cardsDone, 2);
+      assert.equal(info?.cardsTotal, 2);
+      assert.ok(info?.files.includes("src/shared/types.ts"));
+    });
+
+    it("plans new cards from the user's change request and runs them", async () => {
+      const user = new ScriptedUser({ results: [{ action: "revise", feedback: "add a polish step" }] });
+      const { client, promise } = start(
+        [...firstIteration(), nextCards(polishCard), writePolish, verdict("approve")],
+        user,
+        undefined,
+        { confirmResult: true },
+      );
+      const result = await promise;
+
+      assert.equal(result.outcome, "finished");
+      assert.ok(client.requests[5]?.prompt.includes("add a polish step"));
+      assert.equal(user.planReviews.length, 2);
+      assert.equal(user.resultReviews.length, 2);
+      assert.equal(user.resultReviews[1]?.cardsTotal, 1);
+      assert.equal(await readFile(join(workDir, "src", "web", "polish.ts"), "utf8"), "export {};\n");
+    });
+
+    it("ends with a note when the planner has nothing to change for the request", async () => {
+      const user = new ScriptedUser({ results: [{ action: "revise", feedback: "already done?" }] });
+      const { promise } = start(
+        [...firstIteration(), reply([{ name: "finish_project", input: { reason: "already satisfied" } }])],
+        user,
+        undefined,
+        { confirmResult: true },
+      );
+      const result = await promise;
+
+      assert.equal(result.outcome, "finished");
+      assert.match(result.message ?? "", /made no changes: already satisfied/);
+      assert.equal(user.resultReviews.length, 1);
+    });
+
+    it("stops when the user chooses to end here", async () => {
+      const user = new ScriptedUser({ results: [{ action: "stop" }] });
+      const { promise } = start(firstIteration(), user, undefined, { confirmResult: true });
+      const result = await promise;
+
+      assert.equal(result.outcome, "stopped");
+      assert.match(result.message ?? "", /Stopped by the user after iteration 1/);
+    });
+
+    it("asks at every iteration boundary when the plan already has several iterations", async () => {
+      const raw = plan(true);
+      raw.cards[1].iteration = 2;
+      const user = new ScriptedUser();
+      const { promise } = start(
+        [reply([submit(raw)], 100, 50), writeTypes, verdict("approve"), writePage, verdict("approve")],
+        user,
+        undefined,
+        { confirmResult: true },
+      );
+      const result = await promise;
+
+      assert.equal(result.outcome, "finished");
+      assert.deepEqual(
+        user.resultReviews.map((r) => [r.iteration, r.final, r.cardsTotal]),
+        [[1, false, 1], [2, true, 1]],
+      );
+    });
+
+    it("does not ask unless the option is on", async () => {
+      const user = new ScriptedUser();
+      const { promise } = start(firstIteration(), user);
+      assert.equal((await promise).outcome, "finished");
+      assert.equal(user.resultReviews.length, 0);
     });
   });
 

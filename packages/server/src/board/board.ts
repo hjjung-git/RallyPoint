@@ -171,7 +171,8 @@ export class Board {
   }
 
   // 놀고 있는 유닛이 다음 카드를 요청한다. 줄 수 있는 카드가 없으면 null.
-  assign(unitId: string): Card | null {
+  // maxIteration이 있으면 그 반복 번호 이하의 카드만 준다.
+  assign(unitId: string, maxIteration?: number): Card | null {
     const unit = this.units.get(unitId);
     if (!unit) {
       throw new Error(`Unknown unit: ${unitId}`);
@@ -191,6 +192,7 @@ export class Board {
       .filter(
         (card) =>
           card.status === "todo" &&
+          (maxIteration === undefined || card.iteration <= maxIteration) &&
           card.unitKind === unit.kind &&
           // 영역에 소속된 유닛은 자기 영역의 카드만 가져간다. 전 영역 유닛(areaId가 null)은 모든 카드를 본다.
           (unit.areaId === null || card.areaId === unit.areaId) &&

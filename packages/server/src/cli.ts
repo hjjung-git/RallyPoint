@@ -10,7 +10,7 @@ import { createAnthropicClient } from "./runner/anthropic-client.js";
 import { loadScenario } from "./scenario/scenario.js";
 import { runProject } from "./session/session.js";
 import { createNodeTestRunner } from "./verify/test-runner.js";
-import type { Interaction, IssueAnswer, IssueInfo, PlanDecision } from "./session/session.js";
+import type { Interaction, IssueAnswer, IssueInfo, PlanDecision, ResultDecision, ResultInfo } from "./session/session.js";
 
 const args = process.argv.slice(2);
 const useDashboard = args.includes("--dashboard");
@@ -85,6 +85,19 @@ const interaction: Interaction = {
     return { action: "revise", feedback: input };
   },
 
+  async confirmResult(info: ResultInfo): Promise<ResultDecision> {
+    console.log(`\n반복 ${info.iteration} 결과: 카드 ${info.cardsTotal}개 중 ${info.cardsDone}개 완료${info.final ? "" : " (이어서 할 카드가 남아 있습니다)"}`);
+    if (info.verification) {
+      console.log(`  전체 테스트 ${info.verification.passed ? "통과" : "실패"}: ${info.verification.summary}`);
+    }
+    console.log(`  만든 파일 ${info.files.length}개: ${info.files.slice(0, 15).join(", ")}${info.files.length > 15 ? " ..." : ""}`);
+    const input = (await rl.question("승인하려면 y, 끝내려면 s, 수정하려면 수정할 내용을 입력하세요.\n> ")).trim();
+    const lower = input.toLowerCase();
+    if (input === "" || ["y", "yes", "승인"].includes(lower)) return { action: "approve" };
+    if (["s", "stop", "끝내기"].includes(lower)) return { action: "stop" };
+    return { action: "revise", feedback: input };
+  },
+
   async resolveIssue(issue: IssueInfo): Promise<IssueAnswer> {
     console.log(`\n문제: 카드 ${issue.cardId} "${issue.title}" (${issue.kind})\n  ${issue.message}`);
     const input = (await rl.question("다시 시도하려면 r, 멈추려면 s\n> ")).trim().toLowerCase();
@@ -151,6 +164,7 @@ try {
     },
     observer: hub?.observer,
     retrospective: !args.includes("--no-retro"),
+    confirmResult: args.includes("--confirm-result"),
     testRunner: args.includes("--no-tests") ? undefined : createNodeTestRunner(),
     maxIterations: iterationsArg ? Number(iterationsArg.slice("--iterations=".length)) : 1,
   });

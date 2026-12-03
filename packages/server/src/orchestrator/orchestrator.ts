@@ -23,11 +23,14 @@ export interface OrchestratorOptions {
   maxReviewRejections?: number;
   // 있으면 카드가 verify 파일을 가졌을 때 완료를 인정하기 전에 테스트를 돌린다(회귀 게이트). 없으면 게이트를 거치지 않는다.
   testRunner?: TestRunner;
+  // true이면 한 번 run()할 때 지금 열려 있는 가장 낮은 반복의 카드까지만 하고 멈춘다(iteration_done). 반복 경계마다 사용자 확인이나 전체 테스트를 끼울 때 쓴다.
+  stopAtIterationEnd?: boolean;
 }
 
 export type OrchestratorOutcome =
   | "finished" // 모든 카드가 완료됐다
   | "paused" // 문제가 생겨 일시정지 중이다. 사용자 응답을 기다린다
+  | "iteration_done" // stopAtIterationEnd일 때, 이번 반복의 카드가 모두 끝나고 다음 반복의 카드가 남았다
   | "awaiting_review" // 검토 중인 카드가 있는데 검토할 유닛이 없다
   | "stalled"; // 더 진행할 수 없다(막힌 카드나 담당 유닛이 없는 카드 때문에)
 
@@ -64,6 +67,9 @@ export class Orchestrator {
   private readonly maxConflictRetries: number;
   private readonly maxReviewRejections: number;
   private readonly testRunner: TestRunner | undefined;
+  private readonly stopAtIterationEnd: boolean;
+  // 이번 run()에서 허용하는 반복 번호의 상한(stopAtIterationEnd일 때만 쓴다)
+  private iterationLimit: number | undefined;
 
   private readonly conflictCounts = new Map<string, number>();
   private readonly conflictPaths = new Map<string, string>();
@@ -99,6 +105,7 @@ export class Orchestrator {
     this.maxReviewRejections =
       options.maxReviewRejections ?? DEFAULT_MAX_REVIEW_REJECTIONS;
     this.testRunner = options.testRunner;
+    this.stopAtIterationEnd = options.stopAtIterationEnd ?? false;
   }
 
   // 더 진행할 수 없을 때까지 카드를 나눠 주고 실행한다. 멈춘 뒤 다시 불러도 된다.
@@ -107,6 +114,7 @@ export class Orchestrator {
       throw new Error("Orchestrator is already running");
     }
     this.running = true;
+    this.iterationLimit = this.stopAtIterationEnd ? this.lowestOpenIteration() : undefined;
     try {
       const inFlight = new Map<string, Promise<Finished>>();
       for (;;) {
@@ -163,7 +171,7 @@ export class Orchestrator {
       if (inFlight.has(unit.id)) {
         continue;
       }
-      const card = this.board.assign(unit.id);
+      const card = this.board.assign(unit.id, this.iterationLimit);
       if (card) {
         inFlight.set(unit.id, this.start(unit, card, false));
       }
@@ -435,7 +443,19 @@ export class Orchestrator {
     if (this.board.getCards().some((card) => card.status === "review")) {
       return "awaiting_review";
     }
+    if (this.iterationLimit !== undefined) {
+      const limit = this.iterationLimit;
+      const open = this.board.getCards().filter((card) => card.status !== "done");
+      if (open.length > 0 && open.every((card) => card.iteration > limit)) {
+        return "iteration_done";
+      }
+    }
     return "stalled";
+  }
+
+  private lowestOpenIteration(): number | undefined {
+    const open = this.board.getCards().filter((card) => card.status !== "done");
+    return open.length === 0 ? undefined : Math.min(...open.map((card) => card.iteration));
   }
 }
 

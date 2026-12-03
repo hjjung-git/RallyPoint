@@ -95,6 +95,7 @@ describe("Orchestrator", () => {
     maxConflictRetries?: number;
     maxReviewRejections?: number;
     testRunner?: TestRunner;
+    stopAtIterationEnd?: boolean;
   }) {
     const events: DashboardEvent[] = [];
     const onEvent = (event: DashboardEvent) => events.push(event);
@@ -113,6 +114,7 @@ describe("Orchestrator", () => {
       maxConflictRetries: options.maxConflictRetries,
       maxReviewRejections: options.maxReviewRejections,
       testRunner: options.testRunner,
+      stopAtIterationEnd: options.stopAtIterationEnd,
     });
     return { board, events, client, orchestrator };
   }
@@ -678,6 +680,42 @@ describe("Orchestrator", () => {
       assert.equal(summary.outcome, "paused");
       assert.equal(board.getCard("c1")?.status, "blocked");
     });
+  });
+
+  it("stops at the end of an iteration and continues with the next one on the next run", async () => {
+    const { board, orchestrator } = setup({
+      units: [builder("u1")],
+      cards: [card("c1", { iteration: 1 }), card("c2", { iteration: 2 })],
+      steps: [file("src/a.ts"), file("src/b.ts")],
+      stopAtIterationEnd: true,
+    });
+    const first = await orchestrator.run();
+    assert.equal(first.outcome, "iteration_done");
+    assert.equal(board.getCard("c1")?.status, "done");
+    assert.equal(board.getCard("c2")?.status, "todo");
+
+    const second = await orchestrator.run();
+    assert.equal(second.outcome, "finished");
+    assert.equal(board.getCard("c2")?.status, "done");
+  });
+
+  it("runs every iteration in one go when it is not asked to stop", async () => {
+    const { orchestrator } = setup({
+      units: [builder("u1")],
+      cards: [card("c1", { iteration: 1 }), card("c2", { iteration: 2 })],
+      steps: [file("src/a.ts"), file("src/b.ts")],
+    });
+    assert.equal((await orchestrator.run()).outcome, "finished");
+  });
+
+  it("does not report iteration_done while a card of the iteration is blocked", async () => {
+    const { orchestrator } = setup({
+      units: [builder("u1")],
+      cards: [card("c1", { iteration: 1 }), card("c2", { iteration: 2 })],
+      steps: [reply([{ name: "report_blocked", input: { reason: "need info" } }])],
+      stopAtIterationEnd: true,
+    });
+    assert.equal((await orchestrator.run()).outcome, "paused");
   });
 
   it("refuses to run twice at the same time", async () => {

@@ -9,6 +9,7 @@ import type {
   Prompt,
   PromptReply,
   QuestionsPrompt,
+  ResultReviewPrompt,
   ServerMessage,
   SessionResult,
   UnitStatus,
@@ -22,7 +23,8 @@ export const MAX_NOTE_CHARS = 2000;
 export type PromptInput =
   | Omit<QuestionsPrompt, "id">
   | Omit<PlanReviewPrompt, "id">
-  | Omit<IssuePrompt, "id">;
+  | Omit<IssuePrompt, "id">
+  | Omit<ResultReviewPrompt, "id">;
 
 export type RespondResult =
   | { ok: true }
@@ -291,6 +293,21 @@ function parseReply(prompt: Prompt, input: Record<string, unknown>): PromptReply
     return "decision must be an object.";
   }
   const { action, feedback } = decision as { action?: unknown; feedback?: unknown };
+  if (prompt.kind === "result_review") {
+    if (action === "approve" || action === "stop") {
+      return { promptId: prompt.id, kind: "result_review", decision: { action } };
+    }
+    if (action === "revise") {
+      if (typeof feedback !== "string" || feedback.trim() === "") {
+        return "A revision needs non-empty feedback.";
+      }
+      if (feedback.length > MAX_NOTE_CHARS) {
+        return `feedback must be at most ${MAX_NOTE_CHARS} characters.`;
+      }
+      return { promptId: prompt.id, kind: "result_review", decision: { action, feedback: feedback.trim() } };
+    }
+    return 'decision.action must be "approve", "revise" or "stop".';
+  }
   if (action === "approve" || action === "cancel") {
     return { promptId: prompt.id, kind: "plan_review", decision: { action } };
   }

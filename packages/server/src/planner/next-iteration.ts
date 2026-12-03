@@ -24,6 +24,8 @@ export interface NextIterationRequest {
   events: DashboardEvent[];
   // 사용자가 제안을 보고 고쳐 달라고 한 경우
   revision?: { cards: Card[]; feedback: string };
+  // 사용자가 결과를 보고 고쳐 달라고 요청한 내용. 있으면 이 요청을 반영하는 새 카드를 내야 한다.
+  userRequest?: string;
 }
 
 export interface NextIterationOptions {
@@ -97,6 +99,12 @@ export function buildNextIterationPrompt(request: NextIterationRequest): string 
   for (const fact of facts.slice(0, MAX_FACTS)) lines.push(`- ${fact}`);
 
   lines.push("", `The next iteration number is ${request.iteration}.`);
+  if (request.userRequest) {
+    lines.push(
+      "",
+      `The user reviewed the result and asked for these changes:\n${request.userRequest}\nSubmit new cards that make these changes. Call ${FINISH_PROJECT} only if the request is already satisfied or cannot be done with the existing areas and units, and say why.`,
+    );
+  }
   if (request.revision) {
     lines.push(
       "",

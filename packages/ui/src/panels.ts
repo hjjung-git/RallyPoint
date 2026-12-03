@@ -170,6 +170,49 @@ export class PromptPanel {
       ];
     }
 
+    if (prompt.kind === "result_review") {
+      const feedback = html("textarea", { rows: 3, id: "result-feedback", placeholder: "고치거나 더하고 싶은 점을 적어 주세요." });
+      const shown = prompt.files.slice(0, MAX_SHOWN_FILES);
+      return [
+        html("h2", {}, `반복 ${prompt.iteration} 결과를 확인해 주세요`),
+        html(
+          "p",
+          {},
+          `이 반복의 카드 ${prompt.cardsTotal}개 중 ${prompt.cardsDone}개가 끝났습니다. ${prompt.final ? "계획한 카드가 모두 끝났습니다." : "이어서 할 카드가 남아 있습니다."}`,
+        ),
+        ...(prompt.verification
+          ? [html("p", { class: prompt.verification.passed ? "iteration" : "muted" }, `전체 테스트 ${prompt.verification.passed ? "통과" : "실패"}: ${prompt.verification.summary}`)]
+          : []),
+        html("h3", {}, `만든 파일 ${prompt.files.length}개`),
+        html(
+          "ul",
+          { class: "file-list" },
+          ...shown.map((file) => html("li", {}, file)),
+          ...(prompt.files.length > shown.length ? [html("li", { class: "muted" }, `외 ${prompt.files.length - shown.length}개`)] : []),
+        ),
+        html("label", { class: "field", for: "result-feedback" }, html("span", {}, "수정 요청 (선택)"), feedback),
+        html(
+          "div",
+          { class: "actions" },
+          button("승인", "primary", () =>
+            void submit({ promptId: prompt.id, kind: "result_review", decision: { action: "approve" } }),
+          ),
+          button("수정 요청", "plain", () => {
+            if (feedback.value.trim() === "") {
+              setText(error, "수정할 내용을 적어 주세요.");
+              feedback.focus();
+              return;
+            }
+            void submit({ promptId: prompt.id, kind: "result_review", decision: { action: "revise", feedback: feedback.value } });
+          }),
+          button("여기서 끝내기", "plain", () =>
+            void submit({ promptId: prompt.id, kind: "result_review", decision: { action: "stop" } }),
+          ),
+        ),
+        error,
+      ];
+    }
+
     const note = html("textarea", {
       rows: 3,
       id: "issue-note",
@@ -197,6 +240,8 @@ export class PromptPanel {
     ];
   }
 }
+
+const MAX_SHOWN_FILES = 30;
 
 function planSummary(plan: Plan): HTMLElement {
   return html(
